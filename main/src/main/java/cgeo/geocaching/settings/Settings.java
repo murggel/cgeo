@@ -1112,7 +1112,7 @@ public class Settings {
      * instead of being filterable within the regular logbook tab.
      */
     public static boolean isFriendLogsSeparateTab() {
-        return getBoolean(R.string.pref_friendlogs_separate_tab, false);
+        return getBoolean(R.string.pref_friendlogs_separate_tab, true);
     }
 
     /**
