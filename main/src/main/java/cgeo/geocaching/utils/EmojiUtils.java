@@ -24,7 +24,6 @@ import android.text.StaticLayout;
 import android.text.TextPaint;
 import android.text.TextWatcher;
 import android.util.Pair;
-import android.util.SparseArray;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.LayoutInflater;
@@ -38,6 +37,7 @@ import android.widget.TextView;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.annotation.VisibleForTesting;
 import androidx.core.content.ContextCompat;
 import androidx.emoji2.emojipicker.EmojiPickerView;
 import androidx.emoji2.emojipicker.RecentEmojiAsyncProvider;
@@ -55,6 +55,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
 import com.google.android.material.bottomsheet.BottomSheetBehavior;
@@ -64,7 +65,6 @@ import com.google.common.util.concurrent.Futures;
 import com.google.common.util.concurrent.ListenableFuture;
 import io.reactivex.rxjava3.schedulers.Schedulers;
 import org.apache.commons.lang3.StringUtils;
-import org.apache.commons.lang3.builder.HashCodeBuilder;
 
 public class EmojiUtils {
     public static final String NO_EMOJI = null;
@@ -93,7 +93,10 @@ public class EmojiUtils {
     public static final String GREEN_CHECK_BOXED = "✅";
     public static final String DOUBLE_RED_EXCLAMATION_MARK = "‼";
 
-    private static final SparseArray<BitmapDrawable> emojiCache = new SparseArray<>();
+    // upper limit for emojiCache. Emoji bitmaps used in map markers are also referenced by these markers, so evicting
+    // them here does not free their memory, but limits the growth by emojis/sizes no longer in use (e.g. emoji picker)
+    private static final int MAX_CACHED_EMOJIS = 500;
+    private static final Map<EmojiCacheKey, BitmapDrawable> emojiCache = new LeastRecentlyUsedMap.LruCache<>(MAX_CACHED_EMOJIS);
 
     private static final Map<Integer, EmojiPaint> EMOJI_PAINT_CACHE_PER_SIZE = new HashMap<>();
 
@@ -523,18 +526,13 @@ public class EmojiUtils {
      */
     @NonNull
     public static BitmapDrawable getEmojiDrawable(final EmojiPaint paint, final String emoji) {
-        final int hashcode = new HashCodeBuilder()
-                .append(paint.bitmapDimensions.first)
-                .append(paint.availableSize)
-                .append(paint.fontsize)
-                .append(emoji.codePointAt(0))
-                .toHashCode();
+        final EmojiCacheKey key = new EmojiCacheKey(paint.bitmapDimensions.first, paint.bitmapDimensions.second, paint.availableSize, paint.offsetTop, paint.fontsize, emoji);
 
         synchronized (emojiCache) {
-            BitmapDrawable marker = emojiCache.get(hashcode);
+            BitmapDrawable marker = emojiCache.get(key);
             if (marker == null) {
                 marker = createEmojiDrawable(paint, emoji);
-                emojiCache.put(hashcode, marker);
+                emojiCache.put(key, marker);
             }
             // fix #18520: return a COPY of the drawable and make it mutable.
             // --> this way bounds, alignment and other things can be set on drawable w/o affecting other places
@@ -545,6 +543,54 @@ public class EmojiUtils {
             }
 
             return marker;
+        }
+    }
+
+    /**
+     * key for emojiCache. Contains the complete emoji string, as hash values of different emojis may collide
+     * (e.g. "\uD83D\uDE00" and "\uD83E\uDDE1", or flags sharing their first codepoint).
+     */
+    @VisibleForTesting
+    static final class EmojiCacheKey {
+        private final int width;
+        private final int height;
+        private final int availableSize;
+        private final int offsetTop;
+        private final int fontsize;
+        @NonNull
+        private final String emoji;
+        private final int hashCode;
+
+        EmojiCacheKey(final int width, final int height, final int availableSize, final int offsetTop, final int fontsize, @NonNull final String emoji) {
+            this.width = width;
+            this.height = height;
+            this.availableSize = availableSize;
+            this.offsetTop = offsetTop;
+            this.fontsize = fontsize;
+            this.emoji = emoji;
+            this.hashCode = Objects.hash(width, height, availableSize, offsetTop, fontsize, emoji);
+        }
+
+        @Override
+        public boolean equals(final Object o) {
+            if (this == o) {
+                return true;
+            }
+            if (!(o instanceof EmojiCacheKey)) {
+                return false;
+            }
+            final EmojiCacheKey other = (EmojiCacheKey) o;
+            return width == other.width
+                    && height == other.height
+                    && availableSize == other.availableSize
+                    && offsetTop == other.offsetTop
+                    && fontsize == other.fontsize
+                    && emoji.equals(other.emoji);
+        }
+
+        @Override
+        public int hashCode() {
+            return hashCode;
         }
     }
 
