@@ -126,7 +126,7 @@ public final class MapMarkerUtils {
                 .append(cache.hasWillAttendForFutureEvent())
                 .append(cache.hasUserModifiedCoords())
                 .append(cache.hasFinalDefined())
-                .append(cache.getPersonalNote())
+                .append(cache.getPersonalNote() != null) // only presence is shown, the text would create one marker bitmap per cache
                 .append(cache.hasLogOffline())
                 .append(cache.getLists().isEmpty())
                 .append(cache.getOfflineLogType())
