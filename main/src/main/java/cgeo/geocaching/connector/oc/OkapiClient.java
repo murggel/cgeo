@@ -908,7 +908,7 @@ final class OkapiClient {
         cache.setOwnerUserId(owner);
         final String ownerId = parseUserId(response.get(CACHE_OWNER));
         if (StringUtils.isNotEmpty(ownerId)) {
-            cache.setOwnerUserId(ownerId);
+            // the numeric id goes into the guid only: the user id is used as user name (e.g. in the user menu)
             cache.setOwnerGuid(ownerId);
         }
 

@@ -105,10 +105,12 @@ public class OCConnector extends OCBaseConnector implements SmileyCapability {
     @NonNull
     public List<UserAction> getUserActions(final UserAction.UAContext user) {
         final List<UserAction> actions = super.getUserActions(user);
+        // the numeric user id is the guid. Caches stored by older versions may have it as user name only
+        final String userId = NumberUtils.isDigits(user.userGUID) ? user.userGUID : user.userName;
         // caches stored before parsing the UserId will not have the field set, so we must check for correct existence here
-        if (NumberUtils.isDigits(user.userName)) {
-            actions.add(new UserAction(R.string.user_menu_open_browser, R.drawable.ic_menu_face, context -> ShareUtils.openUrl(context.getContext(), getSchemeAndHost() + "/viewprofile.php?userid=" + Network.encode(context.userName))));
-            actions.add(new UserAction(R.string.user_menu_send_message, R.drawable.ic_menu_message, context -> ShareUtils.openUrl(context.getContext(), getSchemeAndHost() + "/mailto.php?userid=" + Network.encode(context.userName))));
+        if (NumberUtils.isDigits(userId)) {
+            actions.add(new UserAction(R.string.user_menu_open_browser, R.drawable.ic_menu_face, context -> ShareUtils.openUrl(context.getContext(), getSchemeAndHost() + "/viewprofile.php?userid=" + Network.encode(userId))));
+            actions.add(new UserAction(R.string.user_menu_send_message, R.drawable.ic_menu_message, context -> ShareUtils.openUrl(context.getContext(), getSchemeAndHost() + "/mailto.php?userid=" + Network.encode(userId))));
         }
         return actions;
     }
